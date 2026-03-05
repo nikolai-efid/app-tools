@@ -232,16 +232,27 @@ if (__ANDROID__) {
         };
     }
     const orientationObserver = OrientationNotificationObserver.new();
+    let orientationNotificationsEnabled = false;
 
     shouldListenForSensorOrientation.subscribe((enabled) => {
-        if (enabled) {
-            NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(orientationObserver, 'handleDeviceOrientationChange', UIDeviceOrientationDidChangeNotification, null);
-
-            UIDevice.currentDevice.beginGeneratingDeviceOrientationNotifications();
-        } else {
-            UIDevice.currentDevice.endGeneratingDeviceOrientationNotifications();
-            NSNotificationCenter.defaultCenter.removeObserverNameObject(orientationObserver, 'handleDeviceOrientationChange', UIDeviceOrientationDidChangeNotification);
-        }
+        Utils.executeOnMainThread(() => {
+            if (enabled) {
+                if (orientationNotificationsEnabled) {
+                    return;
+                }
+                NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(orientationObserver, 'handleDeviceOrientationChange', UIDeviceOrientationDidChangeNotification, null);
+                UIDevice.currentDevice.beginGeneratingDeviceOrientationNotifications();
+                orientationNotificationsEnabled = true;
+                orientationObserver.handleDeviceOrientationChange();
+            } else {
+                if (!orientationNotificationsEnabled) {
+                    return;
+                }
+                UIDevice.currentDevice.endGeneratingDeviceOrientationNotifications();
+                NSNotificationCenter.defaultCenter.removeObserverNameObject(orientationObserver, UIDeviceOrientationDidChangeNotification, null);
+                orientationNotificationsEnabled = false;
+            }
+        });
     });
 }
 
