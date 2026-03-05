@@ -243,7 +243,7 @@ if (__ANDROID__) {
                 NSNotificationCenter.defaultCenter.addObserverSelectorNameObject(orientationObserver, 'handleDeviceOrientationChange', UIDeviceOrientationDidChangeNotification, null);
                 UIDevice.currentDevice.beginGeneratingDeviceOrientationNotifications();
                 orientationNotificationsEnabled = true;
-                orientationObserver.handleDeviceOrientationChange();
+                (orientationObserver as any).handleDeviceOrientationChange?.();
             } else {
                 if (!orientationNotificationsEnabled) {
                     return;
