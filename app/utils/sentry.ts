@@ -7,37 +7,52 @@ export let Sentry: typeof SentryType;
 export let isSentryEnabled = false;
 
 const REDACTED = '[Filtered]';
-const SENSITIVE_KEY_PATTERN = /(?:authorization|cookie|dsn|email|jwt|key|password|secret|token)/i;
+const SENSITIVE_KEY_PATTERN = /(?:authorization|cookie|dsn|email|jwt|password|secret|token|api[_-]?key|private[_-]?key)/i;
+const SENTRY_METADATA_STRING_KEYS = new Set([
+    'dist',
+    'environment',
+    'event_id',
+    'level',
+    'logger',
+    'platform',
+    'release',
+    'server_name',
+    'timestamp',
+    'transaction'
+]);
 const SENSITIVE_VALUE_PATTERNS: Array<[RegExp, string]> = [
     [/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, REDACTED],
     [/\b(bearer|basic)\s+[a-z0-9._~+/-]+=*/gi, `$1 ${REDACTED}`],
     [/https:\/\/[^@\s]+@o\d+\.ingest(?:\.[a-z]+)?\.sentry\.io\/\d+/gi, `https://${REDACTED}@sentry.io/${REDACTED}`],
-    [/(password|passwd|token|secret|authorization|cookie|key)=([^&\s]+)/gi, `$1=${REDACTED}`]
+    [/(password|passwd|token|secret|authorization|cookie|api[_-]?key|private[_-]?key)=([^&\s]+)/gi, `$1=${REDACTED}`]
 ];
 
 function scrubString(value: string) {
     return SENSITIVE_VALUE_PATTERNS.reduce((current, [pattern, replacement]) => current.replace(pattern, replacement), value);
 }
 
-function scrubSentryValue(value, depth = 0) {
+function scrubSentryValue(value, depth = 0, currentKey = '') {
     if (depth > 5 || value === null || value === undefined) {
         return value;
     }
     if (typeof value === 'string') {
+        if (SENTRY_METADATA_STRING_KEYS.has(currentKey)) {
+            return value;
+        }
         return scrubString(value);
     }
     if (typeof value !== 'object') {
         return value;
     }
     if (Array.isArray(value)) {
-        return value.map((item) => scrubSentryValue(item, depth + 1));
+        return value.map((item) => scrubSentryValue(item, depth + 1, currentKey));
     }
     return Object.fromEntries(
         Object.entries(value).map(([key, item]) => {
-            if (SENSITIVE_KEY_PATTERN.test(key)) {
+            if (SENSITIVE_KEY_PATTERN.test(key) && !SENTRY_METADATA_STRING_KEYS.has(key)) {
                 return [key, REDACTED];
             }
-            return [key, scrubSentryValue(item, depth + 1)];
+            return [key, scrubSentryValue(item, depth + 1, key)];
         })
     );
 }
